@@ -1,0 +1,561 @@
+import React, { useState, useEffect } from 'react';
+import { MessageSquareText, Mic, MicOff, Volume2, VolumeX, Sparkles, Send, CheckCircle, RefreshCw, Trophy, AlertCircle, ChevronRight, HelpCircle, FastForward } from 'lucide-react';
+import { InterviewQuestion, AnswerEvaluation } from '../types';
+
+export const MockInterview: React.FC = () => {
+  // Config state
+  const [jobTitle, setJobTitle] = useState<string>('Senior Full Stack Engineer');
+  const [seniority, setSeniority] = useState<string>('Senior');
+  const [interviewType, setInterviewType] = useState<string>('Technical & Behavioral');
+  const [questionCount, setQuestionCount] = useState<number>(4);
+
+  // Session state
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
+  const [currentIdx, setCurrentIdx] = useState<number>(0);
+  const [userAnswer, setUserAnswer] = useState<string>('');
+  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+  const [evaluations, setEvaluations] = useState<Record<string, AnswerEvaluation>>({});
+  const [sessionCompleted, setSessionCompleted] = useState<boolean>(false);
+
+  // Audio / Speech State
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
+  const [speechSupported, setSpeechSupported] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      setSpeechSupported(true);
+    }
+  }, []);
+
+  const handleStartInterview = async () => {
+    setIsGenerating(true);
+    setErrorMessage(null);
+    setQuestions([]);
+    setEvaluations({});
+    setCurrentIdx(0);
+    setUserAnswer('');
+    setSessionCompleted(false);
+
+    try {
+      const response = await fetch('/api/interview-questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobTitle, seniority, interviewType, questionCount })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.questions?.length) {
+        throw new Error(data.error || 'Failed to generate questions');
+      }
+
+      setQuestions(data.questions);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error generating interview session.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleSpeakQuestion = (text: string) => {
+    if ('speechSynthesis' in window) {
+      if (isPlayingAudio) {
+        window.speechSynthesis.cancel();
+        setIsPlayingAudio(false);
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.95;
+      utterance.pitch = 1.0;
+      utterance.onend = () => setIsPlayingAudio(false);
+      utterance.onerror = () => setIsPlayingAudio(false);
+
+      setIsPlayingAudio(true);
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const toggleVoiceRecording = () => {
+    if (!speechSupported) {
+      setErrorMessage('Speech recognition is not supported in this browser. Please type your response.');
+      return;
+    }
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    if (isRecording) {
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-US';
+
+      recognition.onstart = () => setIsRecording(true);
+      recognition.onend = () => setIsRecording(false);
+      recognition.onerror = () => setIsRecording(false);
+
+      recognition.onresult = (event: any) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        if (transcript) {
+          setUserAnswer(prev => prev ? `${prev} ${transcript}` : transcript);
+        }
+      };
+
+      recognition.start();
+    } catch (err) {
+      console.warn('Speech recognition error:', err);
+      setIsRecording(false);
+    }
+  };
+
+  const currentQ = questions[currentIdx];
+
+  const handleSubmitAnswer = async () => {
+    if (!currentQ || !userAnswer.trim()) return;
+
+    setIsEvaluating(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await fetch('/api/evaluate-answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionId: currentQ.id,
+          questionText: currentQ.questionText,
+          category: currentQ.category,
+          userAnswer,
+          jobTitle
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Failed to evaluate answer');
+      }
+
+      setEvaluations(prev => ({
+        ...prev,
+        [currentQ.id]: data.evaluation
+      }));
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error evaluating answer.');
+    } finally {
+      setIsEvaluating(false);
+    }
+  };
+
+  const handleNextQuestion = () => {
+    if (currentIdx < questions.length - 1) {
+      setCurrentIdx(prev => prev + 1);
+      setUserAnswer('');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setIsPlayingAudio(false);
+    } else {
+      setSessionCompleted(true);
+    }
+  };
+
+  const currentEvaluation = currentQ ? evaluations[currentQ.id] : null;
+
+  // Calculate session average score
+  const evalList: AnswerEvaluation[] = Object.values(evaluations);
+  const avgScore = evalList.length > 0
+    ? (evalList.reduce((acc: number, curr: AnswerEvaluation) => acc + curr.score, 0) / evalList.length).toFixed(1)
+    : '0';
+
+  return (
+    <div className="space-y-8">
+      
+      {/* Header Banner */}
+      <div className="bg-gradient-to-r from-slate-900 via-purple-950 to-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative z-10 max-w-3xl">
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/20 text-purple-300 text-xs font-semibold mb-3">
+            <MessageSquareText className="h-3.5 w-3.5 text-purple-400" />
+            <span>Interactive AI Mock Interviewer</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            AI Interview Simulator & Real-Time Feedback
+          </h1>
+          <p className="mt-2 text-slate-300 text-sm sm:text-base leading-relaxed">
+            Practice realistic technical and behavioral questions tailored to your target job title. Speak or type your answers to receive instant STAR-framework evaluations, missing points, and sample model responses.
+          </p>
+        </div>
+      </div>
+
+      {/* Questions Not Loaded -> Interview Setup */}
+      {questions.length === 0 ? (
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-md max-w-2xl mx-auto space-y-6">
+          <div className="text-center space-y-2">
+            <h2 className="text-lg font-bold text-white">Configure Your Mock Interview</h2>
+            <p className="text-xs text-slate-400">Tailor the question pool to your specific target role and seniority level.</p>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Target Role Title
+              </label>
+              <input
+                type="text"
+                value={jobTitle}
+                onChange={(e) => setJobTitle(e.target.value)}
+                placeholder="e.g. Senior Frontend Engineer, Data Scientist, UX Lead"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-purple-500 transition-all"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Seniority Level
+                </label>
+                <select
+                  value={seniority}
+                  onChange={(e) => setSeniority(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-purple-500 transition-all"
+                >
+                  <option value="Junior">Junior (0-2 YOE)</option>
+                  <option value="Mid-Level">Mid-Level (2-5 YOE)</option>
+                  <option value="Senior">Senior (5-8 YOE)</option>
+                  <option value="Lead / Staff">Lead / Staff (8+ YOE)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Question Category Focus
+                </label>
+                <select
+                  value={interviewType}
+                  onChange={(e) => setInterviewType(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-purple-500 transition-all"
+                >
+                  <option value="Technical & Behavioral">Technical & Behavioral Mix</option>
+                  <option value="Deep Technical & System Design">Deep Technical & System Architecture</option>
+                  <option value="Behavioral & Leadership">Behavioral & STAR Leadership</option>
+                  <option value="Scenario & Problem Solving">Scenario & Business Problem Solving</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                Number of Questions
+              </label>
+              <div className="flex items-center space-x-3">
+                {[3, 4, 5, 6].map((num) => (
+                  <button
+                    key={num}
+                    onClick={() => setQuestionCount(num)}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
+                      questionCount === num
+                        ? 'bg-purple-600 border-purple-500 text-white shadow-md'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {num} Questions
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div className="p-3 bg-red-950/50 border border-red-500/30 rounded-xl flex items-center space-x-2 text-red-300 text-xs">
+              <AlertCircle className="h-4 w-4 text-red-400 flex-shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <button
+            onClick={handleStartInterview}
+            disabled={isGenerating}
+            className="w-full bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 text-white font-semibold py-3.5 px-6 rounded-xl shadow-lg shadow-purple-500/20 flex items-center justify-center space-x-2 transition-all cursor-pointer disabled:opacity-50"
+          >
+            {isGenerating ? (
+              <>
+                <RefreshCw className="h-5 w-5 animate-spin text-purple-300" />
+                <span>Generating AI Questions...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-5 w-5 text-cyan-300" />
+                <span>Start Practice Session</span>
+              </>
+            )}
+          </button>
+        </div>
+      ) : sessionCompleted ? (
+        /* Session Completed Report Summary */
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl max-w-3xl mx-auto space-y-6 animate-fadeIn">
+          <div className="text-center space-y-3">
+            <div className="w-16 h-16 rounded-2xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-purple-400 mx-auto">
+              <Trophy className="h-8 w-8 text-amber-400 animate-bounce" />
+            </div>
+            <h2 className="text-2xl font-extrabold text-white">Interview Session Complete!</h2>
+            <p className="text-xs text-slate-300">
+              Evaluated for <span className="text-indigo-300 font-semibold">{seniority} {jobTitle}</span>
+            </p>
+          </div>
+
+          {/* Average Rating Scorecard */}
+          <div className="bg-slate-950 border border-slate-800 p-6 rounded-2xl flex flex-col items-center justify-center space-y-2">
+            <span className="text-xs uppercase font-semibold text-slate-400 tracking-wider">Overall Average Score</span>
+            <div className="flex items-baseline space-x-1">
+              <span className="text-5xl font-black text-white font-mono">{avgScore}</span>
+              <span className="text-sm font-bold text-slate-400">/ 10</span>
+            </div>
+            <span className={`text-xs font-semibold px-3 py-1 rounded-full ${
+              parseFloat(avgScore) >= 8 ? 'bg-emerald-500/20 text-emerald-300' :
+              parseFloat(avgScore) >= 6 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300'
+            }`}>
+              {parseFloat(avgScore) >= 8 ? 'Strong Hire Readiness' : parseFloat(avgScore) >= 6 ? 'Competent - Minor Practice Needed' : 'Needs Practice'}
+            </span>
+          </div>
+
+          {/* Question-by-Question Recap */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider">Question Recap</h3>
+            <div className="space-y-3">
+              {questions.map((q, idx) => {
+                const ev = evaluations[q.id];
+                return (
+                  <div key={q.id} className="bg-slate-950 p-4 rounded-xl border border-slate-800/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-slate-300">Q{idx + 1}: {q.category}</span>
+                      {ev && (
+                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                          Score: {ev.score}/10 ({ev.verdict})
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-200">{q.questionText}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            onClick={() => setQuestions([])}
+            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-3 px-6 rounded-xl transition-all cursor-pointer"
+          >
+            Start New Practice Session
+          </button>
+        </div>
+      ) : (
+        /* Active Interview Question Room */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          
+          {/* Left Column: Current Question Card & Recording Controls */}
+          <div className="lg:col-span-7 space-y-6">
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-5">
+              
+              {/* Question Navigation Progress */}
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center space-x-2">
+                  <span className="text-xs font-bold font-mono text-purple-400 bg-purple-500/10 border border-purple-500/20 px-2.5 py-1 rounded-full">
+                    Question {currentIdx + 1} of {questions.length}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-400 px-2 py-0.5 bg-slate-800 rounded-md">
+                    {currentQ.category}
+                  </span>
+                </div>
+
+                {/* Read Aloud TTS button */}
+                <button
+                  onClick={() => handleSpeakQuestion(currentQ.questionText)}
+                  className={`flex items-center space-x-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                    isPlayingAudio
+                      ? 'bg-purple-600 text-white animate-pulse'
+                      : 'bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                  title="Listen to question read aloud"
+                >
+                  {isPlayingAudio ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5 text-cyan-400" />}
+                  <span>{isPlayingAudio ? 'Mute AI Voice' : 'Read Aloud'}</span>
+                </button>
+              </div>
+
+              {/* Question Text */}
+              <div className="space-y-2">
+                <h2 className="text-base sm:text-lg font-bold text-white leading-snug">
+                  "{currentQ.questionText}"
+                </h2>
+                <p className="text-xs text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                  <span className="font-semibold text-purple-300">Context & Focus:</span> {currentQ.context}
+                </p>
+              </div>
+
+              {/* Candidate Answer Box */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                    Your Response
+                  </label>
+                  
+                  {/* Voice Dictation Button */}
+                  <button
+                    type="button"
+                    onClick={toggleVoiceRecording}
+                    className={`flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                      isRecording
+                        ? 'bg-red-600/30 text-red-300 border border-red-500/40 animate-pulse'
+                        : 'bg-slate-800 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {isRecording ? <MicOff className="h-3.5 w-3.5 text-red-400" /> : <Mic className="h-3.5 w-3.5 text-purple-400" />}
+                    <span>{isRecording ? 'Stop Voice Recording' : 'Voice Dictation'}</span>
+                  </button>
+                </div>
+
+                <textarea
+                  value={userAnswer}
+                  onChange={(e) => setUserAnswer(e.target.value)}
+                  placeholder="Type or dictate your answer here using the STAR method (Situation, Task, Action, Result)..."
+                  rows={6}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all resize-y"
+                />
+              </div>
+
+              {/* Hint Accordion */}
+              <div className="bg-indigo-950/20 border border-indigo-500/20 p-3 rounded-xl flex items-start space-x-2 text-xs text-indigo-300">
+                <HelpCircle className="h-4 w-4 text-indigo-400 mt-0.5 flex-shrink-0" />
+                <div>
+                  <span className="font-bold">Pro Hint:</span> {currentQ.hint}
+                </div>
+              </div>
+
+              {errorMessage && (
+                <div className="p-3 bg-red-950/50 border border-red-500/30 rounded-xl flex items-center space-x-2 text-red-300 text-xs">
+                  <AlertCircle className="h-4 w-4 text-red-400 flex-shrink-0" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              {/* Submit & Navigation Buttons */}
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  onClick={handleSubmitAnswer}
+                  disabled={isEvaluating || !userAnswer.trim()}
+                  className="bg-purple-600 hover:bg-purple-500 text-white font-semibold py-2.5 px-5 rounded-xl flex items-center space-x-2 text-xs transition-all disabled:opacity-50 cursor-pointer shadow-md"
+                >
+                  {isEvaluating ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      <span>Evaluating Answer...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4" />
+                      <span>Submit & Evaluate</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleNextQuestion}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2.5 px-4 rounded-xl flex items-center space-x-1.5 text-xs transition-all cursor-pointer"
+                >
+                  <span>{currentIdx < questions.length - 1 ? 'Next Question' : 'View Session Report'}</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+          {/* Right Column: AI Evaluation Feedback Card */}
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md min-h-[440px] flex flex-col justify-between">
+              {currentEvaluation ? (
+                <div className="space-y-4 animate-fadeIn">
+                  
+                  {/* Score & Verdict Banner */}
+                  <div className="flex items-center justify-between bg-slate-950 p-4 rounded-xl border border-slate-800">
+                    <div>
+                      <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider block">Candidate Score</span>
+                      <span className="text-2xl font-extrabold text-white font-mono">{currentEvaluation.score} / 10</span>
+                    </div>
+                    <span className={`text-xs font-bold px-3 py-1 rounded-full ${
+                      currentEvaluation.score >= 8 ? 'bg-emerald-500/20 text-emerald-300' :
+                      currentEvaluation.score >= 6 ? 'bg-amber-500/20 text-amber-300' : 'bg-red-500/20 text-red-300'
+                    }`}>
+                      {currentEvaluation.verdict}
+                    </span>
+                  </div>
+
+                  {/* STAR Method Analysis */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">STAR Breakdown</span>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/80">
+                        <span className="font-bold text-cyan-400 block">Situation</span>
+                        <p className="text-slate-300 mt-0.5">{currentEvaluation.starBreakdown.situation}</p>
+                      </div>
+                      <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/80">
+                        <span className="font-bold text-indigo-400 block">Task</span>
+                        <p className="text-slate-300 mt-0.5">{currentEvaluation.starBreakdown.task}</p>
+                      </div>
+                      <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/80">
+                        <span className="font-bold text-purple-400 block">Action</span>
+                        <p className="text-slate-300 mt-0.5">{currentEvaluation.starBreakdown.action}</p>
+                      </div>
+                      <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/80">
+                        <span className="font-bold text-emerald-400 block">Result</span>
+                        <p className="text-slate-300 mt-0.5">{currentEvaluation.starBreakdown.result}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Missed Points & High-Impact Model Answer */}
+                  <div className="space-y-2">
+                    <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">High-Impact Model Response</span>
+                    <div className="bg-slate-950 p-3 rounded-xl border border-slate-800/80 max-h-40 overflow-y-auto custom-scrollbar">
+                      <p className="text-xs text-slate-300 leading-relaxed italic">
+                        "{currentEvaluation.improvedAnswer}"
+                      </p>
+                    </div>
+                  </div>
+
+                  {currentEvaluation.speechTips && (
+                    <p className="text-[11px] text-purple-300 bg-purple-950/20 p-2.5 rounded-lg border border-purple-500/20">
+                      <span className="font-bold">Communication Tip:</span> {currentEvaluation.speechTips}
+                    </p>
+                  )}
+
+                </div>
+              ) : (
+                <div className="text-center my-auto space-y-3 py-12">
+                  <div className="w-14 h-14 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 mx-auto">
+                    <Sparkles className="h-7 w-7 text-purple-400" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-slate-200">Awaiting Your Answer</h3>
+                  <p className="text-xs text-slate-400 max-w-xs mx-auto">
+                    Provide your response to receive an instant STAR framework evaluation and sample model answer.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+        </div>
+      )}
+
+    </div>
+  );
+};

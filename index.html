@@ -1,0 +1,347 @@
+import React, { useState } from 'react';
+import { Map, Target, CheckCircle2, Circle, Clock, Sparkles, BookOpen, ExternalLink, RefreshCw, AlertCircle, Award, Layers, ArrowRight } from 'lucide-react';
+import { CareerRoadmapResult, RoadmapMilestone } from '../types';
+
+export const CareerRoadmap: React.FC = () => {
+  const [currentRole, setCurrentRole] = useState<string>('Frontend Developer');
+  const [targetRole, setTargetRole] = useState<string>('Staff AI Application Engineer');
+  const [experienceLevel, setExperienceLevel] = useState<string>('Mid-Level (3 YOE)');
+  const [currentSkills, setCurrentSkills] = useState<string>('React, TypeScript, Tailwind CSS, REST APIs, Git, Node.js');
+  
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [roadmap, setRoadmap] = useState<CareerRoadmapResult | null>(null);
+  const [completedMilestones, setCompletedMilestones] = useState<Record<string, boolean>>({});
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleGenerateRoadmap = async () => {
+    setIsGenerating(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await fetch('/api/generate-roadmap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentRole,
+          targetRole,
+          experienceLevel,
+          currentSkills: currentSkills.split(',').map(s => s.trim()).filter(Boolean)
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.roadmap) {
+        throw new Error(data.error || 'Failed to generate roadmap');
+      }
+
+      setRoadmap(data.roadmap);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Error creating career roadmap.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const toggleMilestone = (id: string) => {
+    setCompletedMilestones(prev => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
+
+  return (
+    <div className="space-y-8">
+      
+      {/* Header Banner */}
+      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 -mt-8 -mr-8 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative z-10 max-w-3xl">
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
+            <Map className="h-3.5 w-3.5 text-indigo-400" />
+            <span>AI Skill Gap & Career Architect</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            AI Career Roadmap & Skill Gap Strategy
+          </h1>
+          <p className="mt-2 text-slate-300 text-sm sm:text-base leading-relaxed">
+            Map out your optimal promotion or career transition path. Get a step-by-step phased roadmap, critical skill gap matrix, recommended certifications, and high-impact portfolio project blueprints.
+          </p>
+        </div>
+      </div>
+
+      {/* Input Form Setup */}
+      <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              Current Role Title
+            </label>
+            <input
+              type="text"
+              value={currentRole}
+              onChange={(e) => setCurrentRole(e.target.value)}
+              placeholder="e.g. Junior Frontend Dev, Business Analyst"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5 flex items-center space-x-1">
+              <Target className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Target Goal Role</span>
+            </label>
+            <input
+              type="text"
+              value={targetRole}
+              onChange={(e) => setTargetRole(e.target.value)}
+              placeholder="e.g. Lead AI Engineer, VP of Product"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              Current Experience Level
+            </label>
+            <select
+              value={experienceLevel}
+              onChange={(e) => setExperienceLevel(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-all"
+            >
+              <option value="Entry-Level (0-2 YOE)">Entry-Level (0-2 YOE)</option>
+              <option value="Mid-Level (3-5 YOE)">Mid-Level (3-5 YOE)</option>
+              <option value="Senior (5-8 YOE)">Senior (5-8 YOE)</option>
+              <option value="Lead/Staff (8+ YOE)">Lead/Staff (8+ YOE)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+              Current Mastered Skills (Comma Separated)
+            </label>
+            <input
+              type="text"
+              value={currentSkills}
+              onChange={(e) => setCurrentSkills(e.target.value)}
+              placeholder="e.g. React, Python, SQL, Docker, AWS"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-all"
+            />
+          </div>
+        </div>
+
+        {errorMessage && (
+          <div className="p-3 bg-red-950/50 border border-red-500/30 rounded-xl flex items-center space-x-2 text-red-300 text-xs">
+            <AlertCircle className="h-4 w-4 text-red-400 flex-shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        <button
+          onClick={handleGenerateRoadmap}
+          disabled={isGenerating}
+          className="w-full bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold py-3 px-6 rounded-xl shadow-lg shadow-indigo-500/20 flex items-center justify-center space-x-2 transition-all cursor-pointer disabled:opacity-50"
+        >
+          {isGenerating ? (
+            <>
+              <RefreshCw className="h-5 w-5 animate-spin text-indigo-300" />
+              <span>Architecting AI Career Roadmap...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-5 w-5 text-cyan-300" />
+              <span>Generate Roadmap & Skill Gap Strategy</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Roadmap Output Dashboard */}
+      {roadmap && (
+        <div className="space-y-8 animate-fadeIn">
+          
+          {/* Readiness & Executive Overview Card */}
+          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            
+            <div className="md:col-span-4 flex flex-col items-center justify-center bg-slate-950 p-6 rounded-xl border border-slate-800 text-center">
+              <span className="text-xs uppercase font-semibold text-slate-400 tracking-wider">Current Role Readiness</span>
+              <div className="text-4xl font-extrabold text-white font-mono my-2">{roadmap.overallReadinessScore}%</div>
+              <div className="flex items-center space-x-1 text-xs text-indigo-300 font-medium">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Est. {roadmap.estimatedMonthsToGoal} Months to Goal</span>
+              </div>
+            </div>
+
+            <div className="md:col-span-8 space-y-2">
+              <div className="flex items-center space-x-2">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Transition Target:</span>
+                <span className="text-sm font-bold text-white bg-indigo-500/10 px-2.5 py-0.5 rounded-full border border-indigo-500/20">
+                  {roadmap.currentRole} → {roadmap.targetRole}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed italic bg-slate-950 p-3 rounded-xl border border-slate-800/80">
+                "{roadmap.executiveSummary}"
+              </p>
+            </div>
+
+          </div>
+
+          {/* Skill Gap Analysis Matrix */}
+          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-4">
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <Layers className="h-5 w-5 text-amber-400" />
+              <span>Skill Gap Matrix</span>
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {roadmap.skillGaps.map((sg, idx) => (
+                <div key={idx} className="bg-slate-950 p-4 rounded-xl border border-slate-800/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white">{sg.skill}</span>
+                    <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${
+                      sg.priority === 'Critical' ? 'bg-red-500/20 text-red-300' : 'bg-slate-800 text-slate-400'
+                    }`}>
+                      {sg.priority}
+                    </span>
+                  </div>
+
+                  <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                    <span>Current: <strong className="text-slate-200">{sg.currentLevel}</strong></span>
+                    <ArrowRight className="h-3 w-3 text-indigo-400" />
+                    <span>Target: <strong className="text-indigo-300">{sg.targetLevel}</strong></span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Multi-Phase Phased Roadmap Timeline */}
+          <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-6">
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <Map className="h-5 w-5 text-indigo-400" />
+              <span>Step-by-Step Phased Execution Plan</span>
+            </h2>
+
+            <div className="space-y-6">
+              {roadmap.phases.map((phase) => (
+                <div key={phase.phaseNumber} className="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+                  
+                  {/* Phase Header */}
+                  <div className="flex flex-wrap items-center justify-between border-b border-slate-800/80 pb-3 gap-2">
+                    <div className="flex items-center space-x-3">
+                      <div className="h-8 w-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center font-mono font-bold text-indigo-300 text-sm">
+                        P{phase.phaseNumber}
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-white">{phase.title}</h3>
+                        <p className="text-xs text-slate-400">{phase.focus}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono text-cyan-300 bg-cyan-500/10 px-2.5 py-1 rounded-full border border-cyan-500/20 font-semibold">
+                      {phase.duration}
+                    </span>
+                  </div>
+
+                  {/* Milestones Checklist */}
+                  <div className="space-y-3">
+                    {phase.milestones.map((m: RoadmapMilestone) => {
+                      const isDone = Boolean(completedMilestones[m.id]);
+                      return (
+                        <div key={m.id} className="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 flex items-start space-x-3">
+                          <button
+                            onClick={() => toggleMilestone(m.id)}
+                            className="mt-0.5 text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                          >
+                            {isDone ? (
+                              <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                            ) : (
+                              <Circle className="h-5 w-5 text-slate-600 hover:text-slate-400" />
+                            )}
+                          </button>
+
+                          <div className="flex-1 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className={`text-xs font-bold ${isDone ? 'line-through text-slate-500' : 'text-slate-200'}`}>
+                                {m.title}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-400">
+                                ~{m.estimatedHours} hrs
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400">{m.description}</p>
+
+                            {/* Resources */}
+                            {m.resources?.length > 0 && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {m.resources.map((res, rIdx) => (
+                                  <span key={rIdx} className="inline-flex items-center space-x-1 text-[10px] bg-slate-800 text-indigo-300 px-2 py-0.5 rounded">
+                                    <BookOpen className="h-3 w-3 text-indigo-400" />
+                                    <span>{res.title} ({res.type})</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Recommended Projects & Certifications */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            {/* Recommended Projects */}
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-4">
+              <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+                <Sparkles className="h-4 w-4 text-cyan-400" />
+                <span>Portfolio Project Blueprints</span>
+              </h3>
+
+              <div className="space-y-3">
+                {roadmap.recommendedProjects.map((proj, idx) => (
+                  <div key={idx} className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                    <h4 className="text-xs font-bold text-indigo-300">{proj.title}</h4>
+                    <p className="text-xs text-slate-300 leading-relaxed">{proj.description}</p>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {proj.techStack.map((tech, tIdx) => (
+                        <span key={tIdx} className="text-[10px] bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded font-mono">
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Target Certifications */}
+            <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-md space-y-4">
+              <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+                <Award className="h-4 w-4 text-amber-400" />
+                <span>Industry Credentials to Target</span>
+              </h3>
+
+              <div className="space-y-2">
+                {roadmap.keyCertificationsToTarget.map((cert, idx) => (
+                  <div key={idx} className="bg-slate-950 p-3 rounded-xl border border-slate-800 flex items-center space-x-2 text-xs text-slate-200">
+                    <Award className="h-4 w-4 text-amber-400 flex-shrink-0" />
+                    <span>{cert}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      )}
+
+    </div>
+  );
+};
